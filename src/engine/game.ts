@@ -203,6 +203,17 @@ export function applyMove(current: GameState, playerId: string, move: Move, rng:
   return state;
 }
 
+/** Moves on without a play, for when the current player has dropped out. */
+export function skipTurn(current: GameState): GameState {
+  if (current.result) throw new RuleError('game_over', 'The game has ended');
+  const state = structuredClone(current);
+  state.turn = (state.turn + 1) % state.players.length;
+  state.swappedThisTurn = false;
+  state.lastMove = null;
+  state.version++;
+  return state;
+}
+
 /** What one player may see. Other hands and the draw pile are counts only. */
 export function viewFor(state: GameState, playerId: string) {
   const me = state.players.find((p) => p.id === playerId);
