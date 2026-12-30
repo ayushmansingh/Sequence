@@ -100,6 +100,13 @@ const checkLayout = async (page) => {
   return `${size} space ${found.cell}`;
 };
 
+/** A chip must never hide which card is under it. */
+const checkCards = async (page) => assert.equal(await page.evaluate(() => [...document.querySelectorAll('.cell .rank')].filter((rank) => {
+  const { left, top, width, height } = rank.getBoundingClientRect();
+  const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+  return getComputedStyle(rank).visibility === 'visible' && rank.contains(hit);
+}).length), 96);
+
 async function whoseTurn(pages) {
   for (;;) {
     for (const p of pages) if (await myTurn(p)) return p;
@@ -111,7 +118,7 @@ const scenarios = {
   async full(browser) {
     const pages = await table(browser, 4);
     await run(pages, { until: 26 });
-    for (const p of pages) await checkLayout(p);
+    for (const p of pages) { await checkLayout(p); await checkCards(p); }
     if (shots) {
       const mine = await whoseTurn(pages);
       for (const card of await mine.$$('.card')) {
@@ -122,6 +129,11 @@ const scenarios = {
       for (const [i, name] of ['desktop', 'phone', 'landscape', 'tablet'].entries()) await shoot(pages[i], `game-${name}`);
     }
     const result = await run(pages, { chaos: true });
+    await pages[0].waitForTimeout(400);
+    for (const [i, name] of ['desktop', 'phone', 'landscape'].entries()) {
+      assert.ok(!(await pages[i].isVisible('.result')), 'the winning move stays in view first');
+      await shoot(pages[i], `end-${name}`);
+    }
     await Promise.all(pages.map((p) => p.waitForSelector('.result')));
     const boards = await Promise.all(pages.map(chips));
     assert.equal(new Set(boards).size, 1, 'every browser shows the same board');

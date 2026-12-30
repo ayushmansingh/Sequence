@@ -52,9 +52,9 @@ small { display: block; font-size: 14px; color: var(--muted); }
 .choice button { flex: 1; min-height: 46px; border: 2px solid var(--stone); border-radius: 8px; background: #fff; font-weight: 700; }
 .choice button[aria-pressed=true] { border-color: var(--malachite); background: #e3efe8; }
 
-.team0 { --team: #1f4f96; --edge: #12305f; --tint: #cfdcef; }
-.team1 { --team: #c2431f; --edge: #7c2510; --tint: #f5d3c4; }
-.team2 { --team: #c98d13; --edge: #7a5200; --tint: #f3e0ae; }
+.team0 { --team: #1f4f96; --edge: #12305f; --tint: #cfdcef; --carve: #fff; }
+.team1 { --team: #c2431f; --edge: #7c2510; --tint: #f5d3c4; --carve: #fff; }
+.team2 { --team: #c98d13; --edge: #7a5200; --tint: #f3e0ae; --carve: #2b1c00; }
 .chip { display: block; flex: none; }
 .chip-face { fill: var(--team); } .chip-edge { fill: var(--edge); }
 
@@ -86,12 +86,18 @@ small { display: block; font-size: 14px; color: var(--muted); }
 .cell .suit { width: 36%; max-height: 38%; }
 .cell .lotus { width: 88%; max-height: 92%; }
 .cell.dim > .rank, .cell.dim > .suit { opacity: .55; }
-.cell.done { background: var(--tint); }
-.cell.recent::after { content: ''; position: absolute; inset: 0; border: 3px dashed var(--malachite); border-radius: 3px; }
+.cell.done { background: var(--team); }
+.cell.done .stone { box-shadow: inset 0 0 0 2px #ffdb78, 0 0 0 2px #ffdb78; }
+.cell.recent::after { content: ''; pointer-events: none; position: absolute; inset: 0; border: 3px dashed var(--malachite); border-radius: 3px; }
 .cell.target { z-index: 1; background: #fff0bf; box-shadow: 0 0 0 2px var(--malachite); }
 .cell.chosen { z-index: 2; background: #ffdb78; box-shadow: 0 0 0 3px var(--malachite), 0 6px 14px rgba(20, 40, 30, .4); }
-.cell > .chip { position: absolute; left: 50%; top: 50%; width: min(86%, 9.2cqi); translate: -50% -50%; }
-.cell:has(.chip) > .rank, .cell:has(.chip) > .suit { visibility: hidden; }
+/* A chip is a stone laid over the space, with the card carved into it. */
+.stone { position: absolute; inset: 4%; border-radius: 42%; background: var(--team); box-shadow: inset 0 -3px 0 var(--edge), inset 0 2px 0 rgba(255, 255, 255, .35), 0 1px 3px rgba(20, 40, 30, .45); }
+.stone::after { content: ''; position: absolute; inset: 7%; border: 2px solid var(--carve); border-radius: 40%; opacity: .6; }
+.stone.team1::after { border-style: dashed; }
+.stone.team2::after { border-style: dotted; }
+.cell.held { color: var(--carve); }
+.cell.held > .rank, .cell.held > .suit { position: relative; opacity: 1; scale: .86; }
 .coming { opacity: .6; }
 .drop { animation: drop .28s cubic-bezier(.3, 1.4, .6, 1); }
 @keyframes drop { from { transform: scale(1.7); opacity: 0; } }
@@ -144,7 +150,6 @@ dialog > div { padding: 26px; display: flex; flex-direction: column; gap: 12px; 
   .board { height: 100%; aspect-ratio: auto; gap: 1px; padding: 1px; border: 0; border-radius: 0; }
   .cell .rank { font-size: clamp(17px, 5.2cqi, 32px); }
   .cell .suit { width: 44%; max-height: 34%; }
-  .cell > .chip { max-height: 92%; }
   .mine { flex: none; gap: 8px; padding: 2px 10px 0; width: 100%; max-width: 760px; margin: 0 auto; }
   .mine h2, .last { display: none; }
   .act { order: 0; flex-direction: row; align-items: center; justify-content: space-between; min-height: 48px; }
@@ -160,7 +165,7 @@ dialog > div { padding: 26px; display: flex; flex-direction: column; gap: 12px; 
   .play { display: grid; grid-template: auto 1fr / auto minmax(0, 1fr); gap: 4px 14px; padding: 4px max(8px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left)); max-width: none; justify-content: stretch; }
   .frame { grid-area: 1 / 1 / 3 / 2; width: min(calc((100dvh - 8px) * 1.45), 60vw); height: calc(100dvh - 8px); max-height: none; padding: 3px; border-radius: 6px; }
   .board { height: 100%; aspect-ratio: auto; gap: 1px; padding: 1px; border: 0; }
-  .cell { flex-direction: row; gap: 6%; } .cell .rank { font-size: 18px; } .cell .suit { width: 30%; } .cell > .chip { width: auto; height: 94%; }
+  .cell { flex-direction: row; gap: 6%; } .cell .rank { font-size: 18px; } .cell .suit { width: 30%; }
   .info { gap: 2px; overflow: visible; } .title h1 { font-size: 22px; } .title .link { min-height: 36px; }
   .score b { font-size: 18px; display: inline; margin-right: 6px; } .score { line-height: 1.2; }
   .players { flex-direction: row; overflow-x: auto; } .players li { padding: 1px 6px; font-size: 14px; } .players .chip, .players small { display: none; }

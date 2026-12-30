@@ -104,14 +104,14 @@ export function Game({ room, game, snap, connection }: Props) {
             const target = open.includes(i);
             const coming = pending?.type === 'place' && pending.cell === i;
             const cls = ['cell', (Math.floor(i / 10) + i) % 2 ? 'alt' : '', !face ? 'corner' : isRed(face) ? 'red' : 'black',
-              target ? 'target' : card && open.length ? 'dim' : '', chosen === i ? 'chosen' : '', finished.has(i) && chip !== null ? `done team${chip}` : '', lastCell === i ? 'recent' : ''].join(' ');
+              target ? 'target' : card && open.length ? 'dim' : '', chosen === i ? 'chosen' : '', finished.has(i) && chip !== null ? `done team${chip}` : '', lastCell === i ? 'recent' : '', chip !== null || coming ? `held team${chip ?? you.team}` : ''].join(' ');
             const label = face ? `${cardName(face)}, row ${Math.floor(i / 10) + 1} column ${(i % 10) + 1}${chip === null ? '' : `, ${teamLabel(chip)}`}${target ? ', available' : ''}` : 'Free corner';
             return (
               <button key={i} className={cls} aria-label={label} tabIndex={target ? 0 : -1} onClick={() => tapCell(i)}>
+                {chip !== null && <span className={`stone team${chip} drop`} />}
+                {coming && <span className={`stone team${you.team} coming`} />}
                 {!face ? <Lotus /> : <><span className="rank">{rankOf(face)}</span><SuitMark suit={suitOf(face)} /></>}
-                {chip !== null && <Chip team={chip} className="drop" />}
-                {coming && <Chip team={you.team} className="coming" />}
-              </button>
+                              </button>
             );
           })}
         </div></div>
@@ -144,7 +144,14 @@ export function Game({ room, game, snap, connection }: Props) {
 function Result({ text, team, connection }: { text: string; team: number | null; connection: RoomConnection }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [hidden, setHidden] = useState(false);
-  useEffect(() => { if (!hidden) ref.current?.showModal(); }, [hidden]);
+  // Leave the winning move in view for a moment before covering the board.
+  const first = useRef(true);
+  useEffect(() => {
+    if (hidden) return;
+    const timer = setTimeout(() => ref.current?.showModal(), first.current ? 2200 : 0);
+    first.current = false;
+    return () => clearTimeout(timer);
+  }, [hidden]);
   if (hidden) return <button className="primary floating" onClick={() => setHidden(false)}>Play again</button>;
   return (
     <dialog ref={ref} className="result" onClose={() => setHidden(true)}>
