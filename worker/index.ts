@@ -4,7 +4,7 @@ import { AWAY_AFTER_MS, PING, PONG, type ClientMessage, type ServerMessage } fro
 import { handle, join, newRoom, roomView, type Room } from './room.ts';
 
 interface Env { ROOMS: DurableObjectNamespace<GameRoom> }
-interface Attachment { id: string | null; since: number }
+interface Attachment { id: string | null; since: number; v?: number }
 
 const KEEP_ROOM_MS = 3 * 24 * 60 * 60 * 1000;
 const MAX_MESSAGE = 2048;
@@ -82,14 +82,14 @@ export class GameRoom extends DurableObject<Env> {
         const key = await hash(msg.key);
         if (!this.room) return this.fail(ws, 'no_room', 'This table does not exist or has closed', true);
         const joined = join(this.room, key, msg.name, crypto.randomUUID().slice(0, 8));
-        ws.serializeAttachment({ id: joined.id, since: Date.now() } satisfies Attachment);
+        ws.serializeAttachment({ id: joined.id, since: Date.now(), v: Number(msg.v) || 1 } satisfies Attachment);
         if (joined.room !== this.room) this.save(joined.room);
         return this.broadcast();
       }
 
       const id = this.idOf(ws);
       if (!this.room || !id) throw new RuleError('no_seat', 'Please rejoin the table');
-      const next = handle(this.room, id, msg, { rng, isAway: (p) => !this.isOnline(p) });
+      const next = handle(this.room, id, msg, { rng, isAway: (p) => !this.isOnline(p), layout: this.allCurrent() ? 'official' : 'original' });
       if (next !== this.room) this.save(next);
       for (const socket of this.ctx.getWebSockets()) {
         const seat = this.idOf(socket);
@@ -138,6 +138,15 @@ export class GameRoom extends DurableObject<Env> {
     return (ws.deserializeAttachment() as Attachment | null)?.id ?? null;
   }
 
+  /** Pages opened before the official layout existed would draw the wrong cards. */
+  private isCurrent(ws: WebSocket): boolean {
+    return ((ws.deserializeAttachment() as Attachment | null)?.v ?? 1) >= 2;
+  }
+
+  private allCurrent(): boolean {
+    return this.ctx.getWebSockets().every((ws) => !this.idOf(ws) || this.isCurrent(ws));
+  }
+
   private alive(ws: WebSocket): boolean {
     const since = (ws.deserializeAttachment() as Attachment | null)?.since ?? 0;
     const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
@@ -154,7 +163,11 @@ export class GameRoom extends DurableObject<Env> {
 
   private sendState(ws: WebSocket): void {
     const id = this.idOf(ws);
-    if (this.room && id) this.send(ws, roomView(this.room, id, (p) => this.isOnline(p)));
+    if (!this.room || !id) return;
+    if (this.room.game?.layout === 'official' && !this.isCurrent(ws)) {
+      return this.fail(ws, 'outdated', 'The game has been updated. Refresh this page to carry on', true);
+    }
+    this.send(ws, roomView(this.room, id, (p) => this.isOnline(p)));
   }
 
   private fail(ws: WebSocket, code: string, message: string, fatal = false, id?: string): void {

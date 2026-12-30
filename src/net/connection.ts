@@ -1,5 +1,5 @@
 import type { Move } from '../engine/game.ts';
-import { PING, PING_EVERY_MS, PONG, type ClientMessage, type RoomView, type ServerMessage } from './protocol.ts';
+import { PING, PING_EVERY_MS, PONG, PROTOCOL, type ClientMessage, type RoomView, type ServerMessage } from './protocol.ts';
 
 export interface Snapshot {
   status: 'connecting' | 'online' | 'reconnecting' | 'closed';
@@ -84,7 +84,7 @@ export class RoomConnection {
     this.ws = ws;
     this.expect(OPEN_WITHIN_MS);
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', ...this.hello } satisfies ClientMessage));
+      ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello } satisfies ClientMessage));
       this.pingTimer = window.setInterval(this.probe, PING_EVERY_MS);
     };
     ws.onmessage = (event) => {

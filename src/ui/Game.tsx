@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BOARD, jackKind, type Card } from '../engine/board.ts';
+import { boardOf, jackKind, type Card } from '../engine/board.ts';
 import { isDead, targets, type PlayerView } from '../engine/game.ts';
 import type { RoomConnection, Snapshot } from '../net/connection.ts';
 import { AWAY_AFTER_MS, type RoomView } from '../net/protocol.ts';
 import { Border, CardFace, cardName, Chip, isRed, Lotus, rankOf, SuitMark, suitOf, TEAMS } from './Art.tsx';
 import { Rules } from './Rules.tsx';
 import { Status } from './Status.tsx';
+import { canNotify, useTurnAlert } from './turn.ts';
 
 interface Props { room: RoomView; game: PlayerView; snap: Snapshot; connection: RoomConnection }
 
@@ -16,13 +17,14 @@ export function Game({ room, game, snap, connection }: Props) {
   const [menu, setMenu] = useState(false);
   const [canSkip, setCanSkip] = useState(false);
   const { you } = game;
+  const board = boardOf(game.layout);
   const names = Object.fromEntries(room.seats.map((s) => [s.id, s.id === room.you ? 'You' : s.name]));
   const online = Object.fromEntries(room.seats.map((s) => [s.id, s.online]));
   const current = game.players[game.turn];
   const myTurn = !game.result && current.id === you.id;
   const pending = snap.pending?.move ?? null;
   const card: Card | null = slot === null ? null : you.hand[slot] ?? null;
-  const dead = card !== null && isDead(game.chips, card);
+  const dead = card !== null && isDead(game, card);
   const open = useMemo(() => (card ? targets(game, you.team, card) : []), [game, you.team, card]);
   const chosen = cell !== null && open.includes(cell) ? cell : open.length === 1 ? open[0] : null;
   const finished = useMemo(() => new Set(game.sequences.flatMap((s) => s.cells)), [game]);
@@ -33,15 +35,6 @@ export function Game({ room, game, snap, connection }: Props) {
   useEffect(() => { setSlot(null); setCell(null); }, [handKey]);
 
   useEffect(() => {
-    const title = document.title;
-    if (myTurn) {
-      document.title = 'Your turn';
-      if (document.hidden) navigator.vibrate?.(80);
-    }
-    return () => { document.title = title; };
-  }, [myTurn]);
-
-  useEffect(() => {
     setCanSkip(false);
     const timer = setTimeout(() => setCanSkip(true), AWAY_AFTER_MS + 5000);
     return () => clearTimeout(timer);
@@ -49,7 +42,7 @@ export function Game({ room, game, snap, connection }: Props) {
 
   const tapCell = (i: number) => {
     if (open.includes(i)) return i === chosen && cell !== null && myTurn ? play() : setCell(i);
-    const match = you.hand.findIndex((c) => c === BOARD[i]);
+    const match = you.hand.findIndex((c) => c === board[i]);
     if (match >= 0 && game.chips[i] === null) { setSlot(match); setCell(i); }
   };
   const play = () => {
@@ -61,7 +54,7 @@ export function Game({ room, game, snap, connection }: Props) {
 
   const say = game.result ? '' : pending ? 'Sending your move…'
     : game.mustPass ? 'You have no possible move this turn.'
-    : !card ? (myTurn ? 'Choose a card to play.' : `Waiting for ${names[current.id]}.`)
+    : !card ? (myTurn ? 'Your turn. Choose a card to play.' : `Waiting for ${names[current.id]}.`)
     : dead ? (game.swappedThisTurn && myTurn ? 'Dead card. You already swapped one this turn.' : 'Dead card: both of its spaces are taken.')
     : removing ? (open.length ? 'One-eyed jack: take off a rival chip.' : 'No rival chip can be taken yet.')
     : jackKind(card) === 'wild' ? 'Two-eyed jack: any open space.'
@@ -73,6 +66,8 @@ export function Game({ room, game, snap, connection }: Props) {
     last.move.type === 'place' ? `played the ${cardName(last.move.card)}` : last.move.type === 'remove' ? 'took off a chip'
       : last.move.type === 'swapDead' ? 'swapped a dead card' : 'passed'}.`;
 
+  const turn = useTurnAlert(myTurn, lastText);
+
   const teams = Array.from({ length: game.teams }, (_, t) => t).sort((a, b) => Number(b === you.team) - Number(a === you.team));
   const rows = (t: number) => game.sequences.filter((s) => s.team === t).length;
   const teamLabel = (t: number) => (t === you.team ? (game.players.length === game.teams ? 'You' : 'Your team') : `${TEAMS[t].name}`);
@@ -80,12 +75,14 @@ export function Game({ room, game, snap, connection }: Props) {
   const isHost = room.host === room.you;
 
   return (
-    <div className="page game">
+    <div className={`page game ${myTurn ? 'yours' : ''}`}>
       <header className="trim"><Border /></header>
       <main className="play">
         <aside className="info">
           <div className="title"><h1>Regalia</h1><button className="link" aria-expanded={menu} onClick={() => setMenu(!menu)}>Menu</button></div>
           {menu && <div className="menu">
+            <button aria-pressed={turn.sound} onClick={() => turn.toggle('sound')}>Turn sound: {turn.sound ? 'on' : 'off'}</button>
+            {canNotify() && <button aria-pressed={turn.alerts} onClick={() => turn.toggle('alerts')}>Alerts from other tabs: {turn.alerts ? 'on' : 'off'}</button>}
             <button onClick={() => { setRules(true); setMenu(false); }}>How to play</button>
             {isHost && !game.result && <button onClick={() => connection.send({ t: 'toLobby' })}>End game for everyone</button>}
             <span>Table {room.code}</span>
@@ -99,7 +96,7 @@ export function Game({ room, game, snap, connection }: Props) {
         </aside>
 
         <div className="frame"><div className="board" role="group" aria-label="Board">
-          {BOARD.map((face, i) => {
+          {board.map((face, i) => {
             const chip = game.chips[i];
             const target = open.includes(i);
             const coming = pending?.type === 'place' && pending.cell === i;
@@ -111,10 +108,12 @@ export function Game({ room, game, snap, connection }: Props) {
                 {chip !== null && <span className={`stone team${chip} drop`} />}
                 {coming && <span className={`stone team${you.team} coming`} />}
                 {!face ? <Lotus /> : <><span className="rank">{rankOf(face)}</span><SuitMark suit={suitOf(face)} /></>}
-                              </button>
+              </button>
             );
           })}
-        </div></div>
+        </div>
+          {turn.banner && <div className="turn-banner" role="status"><span>Your turn</span></div>}
+        </div>
 
         <section className="mine" aria-label="Your hand">
           <h2>{game.result ? 'Game over' : myTurn ? 'Your turn' : `${names[current.id]}’s turn`}</h2>
@@ -128,7 +127,7 @@ export function Game({ room, game, snap, connection }: Props) {
                 : <button className="primary" disabled={!actionReady} onClick={play}>{dead ? 'Swap card' : removing ? 'Remove chip' : 'Place chip'}</button>}
           </div>
           <div className="hand">{you.hand.map((c, i) => (
-            <button key={`${i}${c}`} className={`card ${isRed(c) ? 'red' : 'black'} ${isDead(game.chips, c) ? 'dead' : ''}`} aria-pressed={slot === i} aria-label={cardName(c) + (isDead(game.chips, c) ? ', dead card' : '')}
+            <button key={`${i}${c}`} className={`card ${isRed(c) ? 'red' : 'black'} ${isDead(game, c) ? 'dead' : ''}`} aria-pressed={slot === i} aria-label={cardName(c) + (isDead(game, c) ? ', dead card' : '')}
               onClick={() => { setSlot(slot === i ? null : i); setCell(null); }}><CardFace card={c} /></button>))}</div>
         </section>
       </main>

@@ -6,7 +6,7 @@ import { jackKind } from '../src/engine/board.ts';
 import type { ClientMessage } from '../src/net/protocol.ts';
 
 let away = new Set<string>();
-const env: Env = { rng: () => 0.42, isAway: (id) => away.has(id) };
+const env: Env = { rng: () => 0.42, isAway: (id) => away.has(id), layout: 'official' };
 const code = (c: string) => (e: unknown) => e instanceof RuleError && e.code === c;
 const table = (n: number): Room => {
   let room = newRoom('ABCDEF');

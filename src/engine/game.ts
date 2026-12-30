@@ -1,4 +1,4 @@
-import { BOARD, LINES, doubleDeck, isCorner, jackKind, spacesFor, type Card } from './board.ts';
+import { LINES, SIZE, doubleDeck, isCorner, jackKind, spacesFor, type Card, type Layout } from './board.ts';
 
 /** Cards dealt to each player. These are also the only legal player counts. */
 export const HAND_SIZE: Readonly<Record<number, number>> = {
@@ -24,6 +24,7 @@ export type Move =
 export interface GameState {
   /** Goes up by one per accepted move. Clients use it to spot missed updates. */
   version: number;
+  layout?: Layout;
   teams: number;
   sequencesToWin: number;
   players: Player[];
@@ -58,7 +59,7 @@ const shuffle = <T>(items: T[], rng: Rng): T[] => {
 };
 
 /** `ids` is the seating order; teams alternate around the table. */
-export function createGame(ids: string[], teams: number, rng: Rng, firstSeat = 0): GameState {
+export function createGame(ids: string[], teams: number, rng: Rng, firstSeat = 0, layout: Layout = 'official'): GameState {
   if (!teamOptions(ids.length).includes(teams)) {
     throw new RuleError('bad_table', `${ids.length} players cannot form ${teams} teams`);
   }
@@ -70,12 +71,13 @@ export function createGame(ids: string[], teams: number, rng: Rng, firstSeat = 0
   const size = HAND_SIZE[ids.length];
   return {
     version: 0,
+    layout,
     teams,
     sequencesToWin: teams === 2 ? 2 : 1,
     players: ids.map((id, seat) => ({ id, team: seat % teams, hand: deck.splice(0, size), discards: [] })),
     turn: firstSeat,
     swappedThisTurn: false,
-    chips: Array(BOARD.length).fill(null),
+    chips: Array(SIZE * SIZE).fill(null),
     sequences: [],
     deck,
     passesInARow: 0,
@@ -84,10 +86,10 @@ export function createGame(ids: string[], teams: number, rng: Rng, firstSeat = 0
   };
 }
 
-type Table = Pick<GameState, 'chips' | 'sequences'>;
+type Table = Pick<GameState, 'chips' | 'sequences' | 'layout'>;
 
-export const isDead = (chips: GameState['chips'], card: Card): boolean =>
-  jackKind(card) === null && spacesFor(card).every((cell) => chips[cell] !== null);
+export const isDead = (table: Table, card: Card): boolean =>
+  jackKind(card) === null && spacesFor(card, table.layout).every((cell) => table.chips[cell] !== null);
 
 const isLocked = (table: Table, cell: number): boolean =>
   table.sequences.some((s) => s.cells.includes(cell));
@@ -99,7 +101,7 @@ export function targets(table: Table, team: number, card: Card): number[] {
     return table.chips.flatMap((owner, cell) =>
       owner !== null && owner !== team && !isLocked(table, cell) ? [cell] : []);
   }
-  const cells = kind === 'wild' ? BOARD.map((_, cell) => cell) : spacesFor(card);
+  const cells = kind === 'wild' ? table.chips.map((_, cell) => cell) : spacesFor(card, table.layout);
   return cells.filter((cell) => !isCorner(cell) && table.chips[cell] === null);
 }
 
@@ -138,7 +140,7 @@ const drawInto = (state: GameState, player: Player, rng: Rng): void => {
 };
 
 const canSwap = (state: GameState, player: Player): boolean =>
-  !state.swappedThisTurn && player.hand.some((c) => isDead(state.chips, c));
+  !state.swappedThisTurn && player.hand.some((c) => isDead(state, c));
 
 export const mustPass = (state: GameState): boolean => {
   const player = state.players[state.turn];
@@ -171,7 +173,7 @@ export function applyMove(current: GameState, playerId: string, move: Move, rng:
     if (!player.hand.includes(move.card)) throw new RuleError('no_such_card', 'That card is not in your hand');
     if (move.type === 'swapDead') {
       if (state.swappedThisTurn) throw new RuleError('already_swapped', 'Only one dead card can be swapped per turn');
-      if (!isDead(state.chips, move.card)) throw new RuleError('not_dead', 'That card still has an open space');
+      if (!isDead(state, move.card)) throw new RuleError('not_dead', 'That card still has an open space');
       spend(move.card);
       drawInto(state, player, rng);
       state.swappedThisTurn = true;

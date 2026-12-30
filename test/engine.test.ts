@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD, doubleDeck, isCorner, jackKind, spacesFor, type Card } from '../src/engine/board.ts';
+import { boardOf, doubleDeck, isCorner, jackKind, spacesFor as spaces, type Card } from '../src/engine/board.ts';
 import {
   applyMove, createGame, HAND_SIZE, isDead, mustPass, RuleError, targets, teamOptions, viewFor,
   type GameState, type Move,
@@ -13,6 +13,7 @@ const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const rng = seeded(1);
+const spacesFor = (card: Card) => spaces(card, 'official');
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
 const code = (c: string) => (e: unknown) => e instanceof RuleError && e.code === c;
 
@@ -26,11 +27,40 @@ const setup = (hand: Card[], chips: Record<number, number[]> = {}, players = 2, 
 const play = (g: GameState, move: Move) => applyMove(g, 'p0', move, rng);
 const wild = (cell: number): Move => ({ type: 'place', card: 'JD', cell });
 
-test('board has four free corners and every non-jack face twice', () => {
-  assert.deepEqual(BOARD.flatMap((_, i) => (isCorner(i) ? [i] : [])), [0, 9, 90, 99]);
-  for (const card of new Set(doubleDeck())) {
-    assert.equal(spacesFor(card).length, jackKind(card) ? 0 : 2, card);
+test('both layouts have four free corners and every non-jack face twice', () => {
+  for (const layout of ['official', 'original'] as const) {
+    assert.deepEqual(boardOf(layout).flatMap((face, i) => (face ? [] : [i])), [0, 9, 90, 99]);
+    for (let i = 0; i < 100; i++) assert.equal(isCorner(i), boardOf(layout)[i] === null);
+    for (const card of new Set(doubleDeck())) {
+      assert.equal(spaces(card, layout).length, jackKind(card) ? 0 : 2, card);
+    }
   }
+});
+
+test('the official layout matches the printed board, read from its long side', () => {
+  // Read off a photo of the real board, which is this layout given a quarter turn.
+  const photo = `- AC KC QC 10C 9C 8C 7C 6C -
+    AD 7S 8S 9S 10S QS KS AS 5C 2S
+    KD 6S 10C 9C 8C 7C 6C 2D 4C 3S
+    QD 5S QC 8H 7H 6H 5C 3D 3C 4S
+    10D 4S KC 9H 2H 5H 4C 4D 2C 5S
+    9D 3S AC 10H 3H 4H 3C 5D AH 6S
+    8D 2S AD QH KH AH 2C 6D KH 7S
+    7D 2H KD QD 10D 9D 8D 7D QH 8S
+    6D 3H 4H 5H 6H 7H 8H 9H 10H 9S
+    - 5D 4D 3D 2D AS KS QS 10S -`.trim().split(/\s+/);
+  const turned = photo.map((_, i) => boardOf('official')[(9 - (i % 10)) * 10 + Math.floor(i / 10)] ?? '-');
+  assert.deepEqual(turned, photo);
+});
+
+test('a game saved before layouts existed finishes on the board it started on', () => {
+  const g = setup(['7H']);
+  delete g.layout;
+  const [cell] = spaces('7H', 'original');
+  assert.ok(!spacesFor('7H').includes(cell));
+  assert.deepEqual(targets(g, 0, '7H'), spaces('7H', 'original'));
+  assert.equal(play(g, { type: 'place', card: '7H', cell }).chips[cell], 0);
+  assert.equal(viewFor(g, 'p0').layout, undefined);
 });
 
 test('deck has 104 cards with four jacks of each kind', () => {
@@ -89,7 +119,7 @@ test('one-eyed jacks remove a rival chip, never your own or one in a finished se
 
 test('dead cards: one swap per turn, and the turn continues', () => {
   const g = setup(['7H', '8H', '2S'], { 1: [...spacesFor('7H'), ...spacesFor('8H')] });
-  assert.ok(isDead(g.chips, '7H') && !isDead(g.chips, '2S') && !isDead(g.chips, 'JS'));
+  assert.ok(isDead(g, '7H') && !isDead(g, '2S') && !isDead(g, 'JS'));
   assert.throws(() => play(g, { type: 'swapDead', card: '2S' }), code('not_dead'));
   const next = play(g, { type: 'swapDead', card: '7H' });
   assert.equal(next.turn, 0);
@@ -168,7 +198,7 @@ test('400 random games keep all 104 cards and always finish', () => {
     while (!g.result) {
       assert.ok(++moves < 5000, 'game did not finish');
       const p = g.players[g.turn];
-      const dead = g.swappedThisTurn ? undefined : p.hand.find((c) => isDead(g.chips, c));
+      const dead = g.swappedThisTurn ? undefined : p.hand.find((c) => isDead(g, c));
       const options = p.hand.flatMap((card) => targets(g, p.team, card).map((cell): Move =>
         ({ type: jackKind(card) === 'remove' ? 'remove' : 'place', card, cell })));
       const move: Move = dead ? { type: 'swapDead', card: dead } : options.length ? pick(options) : { type: 'pass' };

@@ -75,7 +75,7 @@ small { display: block; font-size: 14px; color: var(--muted); }
 .players .chip { width: 34px; }
 .players strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.frame { align-self: center; justify-self: center; width: min(100%, calc(100dvh - 124px)); min-width: 0; padding: 12px; background: var(--malachite); border-radius: 16px; box-shadow: 0 14px 32px rgba(20, 60, 45, .28); container-type: inline-size; }
+.frame { position: relative; align-self: center; justify-self: center; width: min(100%, calc(100dvh - 124px)); min-width: 0; padding: 12px; background: var(--malachite); border-radius: 16px; box-shadow: 0 14px 32px rgba(20, 60, 45, .28); container-type: inline-size; }
 @media (min-width: 1000px) { .frame { width: min(calc(100dvh - 124px), calc(100vw - 620px)); } }
 .board { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; padding: 4px; background: var(--stone); border: 2px solid #e8d8ae; border-radius: 6px; aspect-ratio: 1; }
 .cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; padding: 0; border: 0; border-radius: 3px; background: #fdfbf6; line-height: 1; font-weight: 800; }
@@ -101,6 +101,12 @@ small { display: block; font-size: 14px; color: var(--muted); }
 .coming { opacity: .6; }
 .drop { animation: drop .28s cubic-bezier(.3, 1.4, .6, 1); }
 @keyframes drop { from { transform: scale(1.7); opacity: 0; } }
+
+/* A ribbon across the board when your turn starts. Taps go straight through it. */
+.turn-banner { position: absolute; z-index: 5; inset: 0; display: grid; align-items: center; pointer-events: none; animation: ribbon 2s ease both; }
+.turn-banner span { padding: 14px 0 18px; border-block: 4px double #ffdb78; background: var(--malachite); color: #fff; font: 400 clamp(40px, 13cqi, 84px)/1 var(--display); text-align: center; box-shadow: 0 8px 24px rgba(8, 48, 38, .45); }
+@keyframes ribbon { 0% { opacity: 0; transform: scaleX(.6); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.yours .mine h2 { padding: 8px 14px; border-radius: 10px; background: #fff0bf; box-shadow: inset 0 0 0 2px var(--malachite); }
 
 .mine { display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .last { min-height: 1.4em; color: var(--muted); }
@@ -154,6 +160,7 @@ dialog > div { padding: 26px; display: flex; flex-direction: column; gap: 12px; 
   .mine h2, .last { display: none; }
   .act { order: 0; flex-direction: row; align-items: center; justify-content: space-between; min-height: 48px; }
   .act p { min-height: 0; line-height: 1.2; font-size: 16px; font-weight: 700; }
+  .yours .act { margin: 0 -4px; padding: 3px 4px 3px 12px; border-radius: 27px; background: #fff0bf; box-shadow: inset 0 0 0 2px var(--malachite); }
   .act .primary { min-height: 46px; padding: 0 18px; }
   .hand { display: flex; justify-content: center; gap: 6px; }
   .card { flex: 1 1 0; max-width: 84px; height: clamp(70px, 11dvh, 100px); padding: 6px 5px 6px; }
@@ -171,6 +178,7 @@ dialog > div { padding: 26px; display: flex; flex-direction: column; gap: 12px; 
   .players { flex-direction: row; overflow-x: auto; } .players li { padding: 1px 6px; font-size: 14px; } .players .chip, .players small { display: none; }
   .mine { justify-content: flex-end; gap: 6px; } .mine h2, .last { display: none; }
   .act { order: 0; flex-direction: row; align-items: center; justify-content: space-between; } .act p { min-height: 0; font-size: 15px; line-height: 1.2; }
+  .yours .act { padding: 3px 3px 3px 12px; border-radius: 27px; background: #fff0bf; box-shadow: inset 0 0 0 2px var(--malachite); }
   .hand { display: flex; gap: 6px; } .card { flex: 1 1 0; height: 84px; padding: 6px; } .card .rank { font-size: 20px; } .card .rank .suit { display: none; }
   .menu { top: 36px; }
 }

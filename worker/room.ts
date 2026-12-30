@@ -1,6 +1,7 @@
 import {
   applyMove, createGame, RuleError, skipTurn, teamOptions, viewFor, type GameState, type Move, type Rng,
 } from '../src/engine/game.ts';
+import type { Layout } from '../src/engine/board.ts';
 import { MAX_NAME, MAX_SEATS, type ClientMessage, type RoomView } from '../src/net/protocol.ts';
 
 /** `key` is a hash of the secret in that player's browser, never sent to anyone. */
@@ -16,7 +17,8 @@ export interface Room {
   acks: Record<string, string>;
 }
 
-export interface Env { rng: Rng; isAway: (id: string) => boolean }
+/** `layout` is the board that every connected page is able to draw. */
+export interface Env { rng: Rng; isAway: (id: string) => boolean; layout: Layout }
 
 export const newRoom = (code: string): Room =>
   ({ code, host: '', seats: [], teams: 2, game: null, gamesPlayed: 0, acks: {} });
@@ -94,7 +96,7 @@ export function handle(current: Room, actor: string, msg: ClientMessage, env: En
       const ids = room.seats.map((s) => s.id);
       if (!teamOptions(ids.length).length) throw new RuleError('bad_table', 'You need 2, 3, 4, 6, 8, 9, 10 or 12 players');
       const first = room.gamesPlayed === 0 ? Math.floor(env.rng() * ids.length) : room.gamesPlayed % ids.length;
-      room.game = createGame(ids, room.teams, env.rng, first);
+      room.game = createGame(ids, room.teams, env.rng, first, env.layout);
       room.gamesPlayed++;
       room.acks = {};
       return room;

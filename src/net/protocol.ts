@@ -9,8 +9,11 @@ export const AWAY_AFTER_MS = 40_000;
 export const MAX_NAME = 16;
 export const MAX_SEATS = 12;
 
+/** What this page understands. 2: the table says which board layout it uses. */
+export const PROTOCOL = 2;
+
 export type ClientMessage =
-  | { t: 'hello'; key: string; name: string }
+  | { t: 'hello'; key: string; name: string; v?: number }
   | { t: 'move'; id: string; version: number; move: Move }
   | { t: 'start' }
   | { t: 'teams'; teams: number }

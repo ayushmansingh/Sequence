@@ -194,6 +194,79 @@ const scenarios = {
     assert.equal(await chips(page), await chips(other));
     return { recoveredInMs };
   },
+  /** The player to move is told, on screen, by sound and from another tab. */
+  async turnAlert(browser) {
+    const pages = await table(browser, 2);
+    for (const page of pages) {
+      await page.evaluate(() => {
+        window.notes = 0;
+        window.alerts = [];
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function (...a) { window.notes++; return start.apply(this, a); };
+      });
+      await page.click('.title h1, .scores');
+    }
+    const first = await whoseTurn(pages);
+    const other = pages.find((p) => p !== first);
+    assert.equal(await other.title(), 'Regalia');
+    const move = async (page) => { while (await myTurn(page)) { await step(page); await page.waitForTimeout(30); } };
+    await move(first);
+    await other.waitForSelector('.turn-banner');
+    await other.waitForTimeout(300);
+    await shoot(other, `turn-${other.viewportSize().width}`);
+    assert.equal(await other.title(), 'Your turn!');
+    assert.equal(await other.evaluate(() => window.notes), 2);
+    // Taps pass through the ribbon, and it leaves by itself.
+    await other.click('.cell:nth-child(45)', { timeout: 1000 });
+    await other.waitForSelector('.turn-banner', { state: 'detached', timeout: 4000 });
+    assert.equal(await first.$('.turn-banner'), null);
+
+    // The other player looks at a different tab: no ribbon is wasted, an alert is sent, and the ribbon waits.
+    await first.evaluate(() => {
+      window.Notification = class { static permission = 'granted'; static requestPermission = async () => 'granted'; constructor(t) { window.alerts.push(t); } close() {} };
+    });
+    const desktop = first.viewportSize().width > 1000;
+    await first.click('text=Menu');
+    if (desktop) await first.click('text=/Alerts from other tabs/');
+    await first.click('text=/Turn sound: on/');
+    await shoot(first, 'turn-menu');
+    await first.click('text=Menu');
+    await first.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); });
+    await move(other);
+    await first.waitForFunction(() => document.querySelector('.mine h2').textContent === 'Your turn');
+    assert.equal(await first.$('.turn-banner'), null);
+    assert.deepEqual(await first.evaluate(() => [window.alerts, window.notes]), [desktop ? ['Your turn'] : [], 0]);
+    await first.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+    await first.waitForSelector('.turn-banner');
+    await first.waitForTimeout(300);
+    await shoot(first, `turn-${first.viewportSize().width}`);
+    return { desktopAlertChecked: desktop };
+  },
+  /** A page from before the official layout gets a board it can draw, or is asked to refresh. */
+  async oldPage(browser) {
+    const page = await browser.newPage();
+    await page.goto(BASE);
+    return page.evaluate(async (rooms) => {
+      const open = (code, hello) => new Promise((done) => {
+        const ws = new WebSocket(`${rooms.replace('http', 'ws')}/rooms/${code}`);
+        ws.seen = [];
+        ws.onmessage = (e) => { ws.seen.push(JSON.parse(e.data)); done(ws); };
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', ...hello }));
+      });
+      const play = async (v) => {
+        const { code } = await (await fetch(`${rooms}/rooms`, { method: 'POST' })).json();
+        const a = await open(code, { key: 'a'.repeat(20), name: 'A', v: 2 });
+        const b = await open(code, { key: 'b'.repeat(20), name: 'B', v });
+        a.send(JSON.stringify({ t: 'start' }));
+        await new Promise((r) => setTimeout(r, 300));
+        const late = await open(code, { key: 'b'.repeat(20), name: 'B' });
+        return [a.seen.at(-1).game.layout, b.seen.at(-1).game.layout, late.seen[0].code === 'outdated' ? 'outdated' : 'welcome'].join();
+      };
+      const result = { oldPagePresent: await play(undefined), allCurrent: await play(2) };
+      if (result.oldPagePresent !== 'original,original,welcome' || result.allCurrent !== 'official,official,outdated') throw new Error(JSON.stringify(result));
+      return result;
+    }, process.env.ROOMS ?? 'http://localhost:8787');
+  },
 };
 
 (async () => {
